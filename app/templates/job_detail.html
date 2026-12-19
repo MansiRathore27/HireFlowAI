@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}{{ job.title }} — HireFlow AI{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <a href="/" class="small text-decoration-none">&larr; Back to Dashboard</a>
+    <h2 class="fw-bold mb-1 mt-1">
+      {{ job.title }}
+      {% if job.bias_blind %}
+        <span class="badge bg-dark fs-6 align-middle">Bias-Blind ON</span>
+      {% endif %}
+    </h2>
+    <p class="text-muted small mb-0">
+      <strong>Skills:</strong> {{ job.required_skills or 'Any' }} |
+      <strong>Min Exp:</strong> {{ job.min_experience }} yrs |
+      <strong>Cutoff:</strong> {{ job.cutoff_score|int }} |
+      <strong>Top-N:</strong> {{ job.top_n }}
+    </p>
+  </div>
+  <form method="post" action="/jobs/{{ job.id }}/autopilot">
+    <button type="submit" class="btn btn-lg btn-success fw-semibold shadow-sm">
+      Run Autopilot {% if new_count %}({{ new_count }} new){% endif %}
+    </button>
+  </form>
+</div>
+
+<div class="row g-2 mb-4">
+  <div class="col-4 col-md"><div class="funnel-card py-2"><div class="fs-4 fw-bold text-primary">{{ funnel.applied }}</div><div class="small text-muted">Applied</div></div></div>
+  <div class="col-4 col-md"><div class="funnel-card py-2"><div class="fs-4 fw-bold text-primary">{{ funnel.shortlisted }}</div><div class="small text-muted">Shortlisted</div></div></div>
+  <div class="col-4 col-md"><div class="funnel-card py-2"><div class="fs-4 fw-bold text-primary">{{ funnel.scheduled }}</div><div class="small text-muted">Scheduled</div></div></div>
+  <div class="col-6 col-md"><div class="funnel-card py-2"><div class="fs-4 fw-bold text-primary">{{ funnel.interviewed }}</div><div class="small text-muted">Interviewed</div></div></div>
+  <div class="col-6 col-md"><div class="funnel-card py-2"><div class="fs-4 fw-bold text-success">{{ funnel.selected }}</div><div class="small text-muted">Selected</div></div></div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card p-4 h-100">
+      <h5 class="fw-bold mb-2">Bulk Resume Upload</h5>
+      <p class="small text-muted mb-3">Upload PDF, DOCX, or TXT files. Duplicates (same email or resume text) are flagged automatically. Files are stored inside the database.</p>
+      <form method="post" action="/jobs/{{ job.id }}/upload" enctype="multipart/form-data">
+        <div class="mb-3">
+          <input type="file" name="files" class="form-control" multiple accept=".pdf,.docx,.txt" required />
+        </div>
+        <button type="submit" class="btn btn-primary fw-semibold">Upload &amp; Parse Resumes</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card p-4 h-100">
+      <h5 class="fw-bold mb-2">Interview Slots</h5>
+      <form method="post" action="/jobs/{{ job.id }}/slots" class="row g-2 mb-3">
+        <div class="col-7">
+          <input type="datetime-local" name="start_time" class="form-control form-control-sm" required />
+        </div>
+        <div class="col-3">
+          <input type="number" name="duration_minutes" value="30" min="15" max="240" class="form-control form-control-sm" title="Duration in minutes" />
+        </div>
+        <div class="col-2">
+          <button type="submit" class="btn btn-sm btn-outline-primary w-100">Add</button>
+        </div>
+      </form>
+      {% if slots %}
+        <div class="d-flex flex-wrap gap-2">
+          {% for slot in slots %}
+            <span class="badge p-2 bg-{% if slot.is_booked %}secondary{% else %}success{% endif %}">
+              {{ slot.start_time.strftime('%Y-%m-%d %H:%M') }}
+              {% if slot.is_booked %}(Booked){% else %}(Free){% endif %}
+            </span>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="small text-muted mb-0">No slots yet. Add interview times so shortlisted candidates can self-schedule.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card p-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">Candidates ({{ candidates|length }})</h5>
+    <span class="small text-muted">Click <strong>View</strong> for score explanation, anonymized text, and interview questions.</span>
+  </div>
+  {% if candidates %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr class="small text-muted">
+            <th>Candidate</th>
+            <th>Exp</th>
+            <th>Score</th>
+            <th>Explainable Reason</th>
+            <th>Status</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in candidates %}
+          <tr>
+            <td>
+              <div class="fw-semibold">{{ display_name(c, job.bias_blind) }}</div>
+              {% if not (job.bias_blind and c.status in ['NEW', 'SCORED', 'REJECTED_SCREENING', 'DUPLICATE']) %}
+                <div class="small text-muted">{{ c.email or 'No email' }}</div>
+              {% else %}
+                <div class="small text-muted fst-italic">Identity hidden (Bias-Blind)</div>
+              {% endif %}
+            </td>
+            <td class="small">{{ c.experience_years }}y</td>
+            <td>
+              {% if c.score is not none %}
+                <span class="fw-bold {% if c.score >= job.cutoff_score %}text-success{% else %}text-danger{% endif %}">
+                  {{ c.score }}/100
+                </span>
+              {% else %}
+                <span class="text-muted small">—</span>
+              {% endif %}
+            </td>
+            <td class="small" style="max-width: 280px;">
+              {{ c.reason or 'Pending Autopilot screening.' }}
+              {% if c.booking_token %}
+                <div class="mt-1">
+                  <a href="/book/{{ c.booking_token }}" target="_blank" class="small text-decoration-none">
+                    Booking link &nearr;
+                  </a>
+                </div>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge bg-{{ badge_class(c.status) }}">{{ c.status }}</span>
+            </td>
+            <td class="text-end text-nowrap">
+              <a href="/candidates/{{ c.id }}" class="btn btn-sm btn-outline-primary">View</a>
+              {% if c.status not in ['DUPLICATE', 'SHORTLISTED', 'SCHEDULED', 'SELECTED'] %}
+                <form method="post" action="/candidates/{{ c.id }}/override" class="d-inline">
+                  <input type="hidden" name="action" value="shortlist" />
+                  <button type="submit" class="btn btn-sm btn-outline-success">Shortlist</button>
+                </form>
+              {% endif %}
+              {% if c.status not in ['DUPLICATE', 'REJECTED', 'REJECTED_SCREENING'] %}
+                <form method="post" action="/candidates/{{ c.id }}/override" class="d-inline">
+                  <input type="hidden" name="action" value="reject" />
+                  <button type="submit" class="btn btn-sm btn-outline-danger">Reject</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted mb-0">No candidates uploaded yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

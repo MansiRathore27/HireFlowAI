@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}{{ display_name(candidate, job.bias_blind) }} — HireFlow AI{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <a href="/jobs/{{ job.id }}" class="small text-decoration-none">&larr; Back to {{ job.title }}</a>
+    <h2 class="fw-bold mb-1 mt-1">
+      {{ display_name(candidate, job.bias_blind) }}
+      <span class="badge bg-{{ badge_class(candidate.status) }} fs-6 align-middle">{{ candidate.status }}</span>
+    </h2>
+    {% if not (job.bias_blind and candidate.status in ['NEW', 'SCORED', 'REJECTED_SCREENING', 'DUPLICATE']) %}
+      <p class="text-muted small mb-0">
+        {{ candidate.email or 'No email' }} | {{ candidate.phone or 'No phone' }} | {{ candidate.experience_years }} yrs exp
+        {% if candidate.education %} | {{ candidate.education }}{% endif %}
+      </p>
+    {% else %}
+      <p class="text-muted small mb-0 fst-italic">
+        Personal details hidden while Bias-Blind mode is active ({{ candidate.experience_years }} yrs exp).
+      </p>
+    {% endif %}
+  </div>
+  <div class="d-flex gap-2">
+    {% if candidate.resume_file %}
+      <a href="/candidates/{{ candidate.id }}/resume" target="_blank" class="btn btn-outline-secondary">
+        Download Resume
+      </a>
+    {% endif %}
+    {% if candidate.booking_token %}
+      <a href="/book/{{ candidate.booking_token }}" target="_blank" class="btn btn-primary">
+        Open Self-Schedule Link
+      </a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card p-4 mb-4">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="fw-bold mb-0">Explainable Score (U1)</h5>
+        <span class="fs-3 fw-bold {% if candidate.score is not none and candidate.score >= job.cutoff_score %}text-success{% else %}text-primary{% endif %}">
+          {% if candidate.score is not none %}{{ candidate.score }}/100{% else %}Unscored{% endif %}
+        </span>
+      </div>
+      <p class="mb-3">{{ candidate.reason or 'Run Autopilot on the job page to compute this candidate score.' }}</p>
+
+      <div class="mb-2">
+        <div class="small fw-semibold text-success mb-1">Matched Skills</div>
+        {% if matched %}
+          {% for s in matched %}<span class="badge bg-success-subtle text-success border border-success-subtle me-1 mb-1">{{ s }}</span>{% endfor %}
+        {% else %}
+          <span class="small text-muted">None matched yet</span>
+        {% endif %}
+      </div>
+
+      <div class="mb-2">
+        <div class="small fw-semibold text-danger mb-1">Missing Skills</div>
+        {% if missing %}
+          {% for s in missing %}<span class="badge bg-danger-subtle text-danger border border-danger-subtle me-1 mb-1">{{ s }}</span>{% endfor %}
+        {% else %}
+          <span class="small text-muted">No missing skills!</span>
+        {% endif %}
+      </div>
+
+      <div>
+        <div class="small fw-semibold text-muted mb-1">All Extracted Skills</div>
+        {% if parsed_skills %}
+          {% for s in parsed_skills %}<span class="badge bg-light text-dark border me-1 mb-1">{{ s }}</span>{% endfor %}
+        {% else %}
+          <span class="small text-muted">None detected</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card p-4 mb-4">
+      <h5 class="fw-bold mb-2">Gap-Based Interview Questions (U3)</h5>
+      {% if questions %}
+        <ol class="mb-0">
+          {% for q in questions %}
+            <li class="mb-2">{{ q }}</li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p class="text-muted small mb-0">Questions are generated automatically when the candidate is shortlisted by Autopilot or manual override.</p>
+      {% endif %}
+    </div>
+
+    <div class="card p-4">
+      <h5 class="fw-bold mb-2">
+        {% if job.bias_blind %}
+          Bias-Blind Anonymized Resume Text (U2)
+        {% else %}
+          Parsed Resume Text
+        {% endif %}
+      </h5>
+      <p class="small text-muted mb-2">
+        {% if job.bias_blind %}
+          Personal markers (name, email, phone, URLs, gender words, and college lines) were removed before scoring.
+        {% else %}
+          Bias-Blind mode is OFF for this job. Turn it ON when creating a job to anonymize before scoring.
+        {% endif %}
+      </p>
+      <div class="mono-box">{% if job.bias_blind %}{{ redacted_text }}{% else %}{{ candidate.resume_text }}{% endif %}</div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    {% if candidate.booking_token %}
+      <div class="card p-4 mb-4 border-start border-4 border-primary">
+        <h6 class="fw-bold mb-1">Candidate Self-Scheduling Link (U5)</h6>
+        <p class="small text-muted mb-2">Share this unique link — no login required for the candidate.</p>
+        <input type="text" class="form-control form-control-sm" readonly value="{{ active_base }}/book/{{ candidate.booking_token }}" />
+        {% if candidate.slot %}
+          <div class="mt-2 small text-success fw-semibold">
+            Booked Slot: {{ candidate.slot.start_time.strftime('%Y-%m-%d %H:%M') }} - {{ candidate.slot.end_time.strftime('%H:%M') }} UTC
+          </div>
+          <a href="/book/{{ candidate.booking_token }}/ics" class="btn btn-sm btn-outline-success mt-2">Download .ics Invite</a>
+        {% else %}
+          <div class="mt-2 small text-muted">Not booked yet.</div>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <div class="card p-4 mb-4">
+      <h5 class="fw-bold mb-3">Interview Scorecard &amp; Final Decision</h5>
+      <form method="post" action="/candidates/{{ candidate.id }}/result">
+        <div class="mb-3">
+          <label class="form-label">Rating (1–5)</label>
+          <select name="rating" class="form-select" required>
+            <option value="5">5 — Exceptional</option>
+            <option value="4" selected>4 — Strong</option>
+            <option value="3">3 — Satisfactory</option>
+            <option value="2">2 — Below Bar</option>
+            <option value="1">1 — Not a Fit</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Interviewer Comments</label>
+          <textarea name="comments" class="form-control" rows="3" placeholder="Strengths, gaps, and notes..."></textarea>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Final Decision</label>
+          <select name="decision" class="form-select" required>
+            <option value="SELECTED">Selected (Send Offer Email)</option>
+            <option value="ON_HOLD">Hold (Send Status Update)</option>
+            <option value="REJECTED">Rejected (Send Rejection Email)</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary w-100 fw-semibold">Save Scorecard &amp; Send Email</button>
+      </form>
+    </div>
+
+    {% if interviews %}
+      <div class="card p-4 mb-4">
+        <h6 class="fw-bold mb-2">Previous Scorecards</h6>
+        {% for iv in interviews %}
+          <div class="border-bottom pb-2 mb-2 small">
+            <div class="d-flex justify-content-between">
+              <strong>Rating: {{ iv.rating }}/5</strong>
+              <span class="badge bg-{{ badge_class(iv.decision) }}">{{ iv.decision }}</span>
+            </div>
+            <div class="text-muted">{{ iv.comments or 'No comments.' }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <div class="card p-4">
+      <h6 class="fw-bold mb-2">Email History</h6>
+      {% if email_logs %}
+        {% for log in email_logs %}
+          <div class="border-bottom pb-2 mb-2 small">
+            <div class="d-flex justify-content-between gap-2">
+              <strong class="text-truncate">{{ log.subject }}</strong>
+              <span class="badge bg-{% if log.status == 'sent' %}success{% elif log.status == 'dry_run' %}warning text-dark{% else %}danger{% endif %}">{{ log.status }}</span>
+            </div>
+            <div class="text-muted mt-1" style="white-space: pre-wrap;">{{ log.body[:280] }}{% if log.body|length > 280 %}...{% endif %}</div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <p class="small text-muted mb-0">No emails recorded for this candidate yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

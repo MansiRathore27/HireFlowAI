@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: hireflow-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: APP_SECRET
+        generateValue: true
+      - key: HR_USERNAME
+        value: admin
+      - key: HR_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hireflow-db
+          property: connectionString
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        value: gemini-2.0-flash
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_DRY_RUN
+        value: "true"
+      - key: BASE_URL
+        sync: false
+
+databases:
+  - name: hireflow-db
+    plan: free
+    databaseName: hireflow
+    user: hireflow

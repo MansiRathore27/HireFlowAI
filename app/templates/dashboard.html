@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — HireFlow AI{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h2 class="fw-bold mb-0">Recruitment Dashboard</h2>
+    <p class="text-muted mb-0">Create a job, upload resumes, and let Autopilot handle the rest.</p>
+  </div>
+  <form method="post" action="/seed">
+    <button type="submit" class="btn btn-outline-primary">
+      Load Demo Job &amp; 5 Resumes
+    </button>
+  </form>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md">
+    <div class="funnel-card">
+      <div class="funnel-num">{{ funnel.applied }}</div>
+      <div class="small text-muted fw-semibold">Applied</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="funnel-card">
+      <div class="funnel-num">{{ funnel.shortlisted }}</div>
+      <div class="small text-muted fw-semibold">Shortlisted</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="funnel-card">
+      <div class="funnel-num">{{ funnel.scheduled }}</div>
+      <div class="small text-muted fw-semibold">Scheduled</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="funnel-card">
+      <div class="funnel-num">{{ funnel.interviewed }}</div>
+      <div class="small text-muted fw-semibold">Interviewed</div>
+    </div>
+  </div>
+  <div class="col-12 col-md">
+    <div class="funnel-card border border-success border-opacity-25">
+      <div class="funnel-num text-success">{{ funnel.selected }}</div>
+      <div class="small text-muted fw-semibold">Selected</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card p-4">
+      <h5 class="fw-bold mb-3">Create New Job</h5>
+      <form method="post" action="/jobs">
+        <div class="mb-3">
+          <label class="form-label">Job Title</label>
+          <input type="text" name="title" class="form-control" placeholder="e.g. Python Backend Developer" required />
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Description</label>
+          <textarea name="description" class="form-control" rows="3" placeholder="Brief role overview..."></textarea>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Required Skills (comma-separated)</label>
+          <input type="text" name="required_skills" class="form-control" placeholder="python, fastapi, sql, docker, aws" required />
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-4">
+            <label class="form-label small">Min Exp (yrs)</label>
+            <input type="number" step="0.5" min="0" name="min_experience" value="2" class="form-control" />
+          </div>
+          <div class="col-4">
+            <label class="form-label small">Cutoff Score</label>
+            <input type="number" step="1" min="0" max="100" name="cutoff_score" value="60" class="form-control" />
+          </div>
+          <div class="col-4">
+            <label class="form-label small">Top-N</label>
+            <input type="number" step="1" min="1" name="top_n" value="5" class="form-control" />
+          </div>
+        </div>
+        <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" name="bias_blind" id="biasBlindSwitch" value="on" checked />
+          <label class="form-check-label fw-semibold" for="biasBlindSwitch">
+            Bias-Blind Mode (hide name, email, phone, gender &amp; college)
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary w-100 fw-semibold">Create Job</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card p-4 mb-4">
+      <h5 class="fw-bold mb-3">Open Jobs</h5>
+      {% if job_stats %}
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr class="small text-muted">
+                <th>Role</th>
+                <th>Cutoff / Top-N</th>
+                <th>Candidates</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in job_stats %}
+              <tr>
+                <td>
+                  <div class="fw-semibold">{{ row.job.title }}</div>
+                  <div class="small text-muted">
+                    {% if row.job.bias_blind %}
+                      <span class="badge bg-dark">Bias-Blind ON</span>
+                    {% else %}
+                      <span class="badge bg-light text-dark border">Bias-Blind OFF</span>
+                    {% endif %}
+                    {{ row.job.required_skills[:45] }}{% if row.job.required_skills|length > 45 %}...{% endif %}
+                  </div>
+                </td>
+                <td class="small">{{ row.job.cutoff_score|int }} / Top {{ row.job.top_n }}</td>
+                <td class="small">
+                  <span class="fw-semibold">{{ row.total }}</span> total<br />
+                  <span class="text-primary">{{ row.shortlisted }}</span> shortlisted
+                </td>
+                <td class="text-end">
+                  <a href="/jobs/{{ row.job.id }}" class="btn btn-sm btn-primary">Open</a>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-muted mb-0">No jobs yet. Create one on the left or click <strong>Load Demo Job &amp; 5 Resumes</strong>.</p>
+      {% endif %}
+    </div>
+
+    <div class="card p-4">
+      <h5 class="fw-bold mb-3">Recent Email Logs</h5>
+      {% if email_logs %}
+        <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+          <table class="table table-sm align-middle mb-0">
+            <thead>
+              <tr class="small text-muted">
+                <th>To</th>
+                <th>Subject</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for log in email_logs %}
+              <tr>
+                <td class="small">{{ log.to_email }}</td>
+                <td class="small">
+                  {{ log.subject }}
+                  {% if log.has_attachment %}
+                    <span class="badge bg-info text-dark">.ics</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <span class="badge bg-{% if log.status == 'sent' %}success{% elif log.status == 'dry_run' %}warning text-dark{% else %}danger{% endif %}">
+                    {{ log.status }}
+                  </span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-muted small mb-0">No emails logged yet. Run Autopilot or submit an interview result to see logs here.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
