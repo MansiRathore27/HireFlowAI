@@ -17,10 +17,24 @@ def _load_dotenv_file() -> None:
 
 
 def _fix_database_url(url: str) -> str:
-    ## Render gives postgres:// URLs, but SQLAlchemy expects postgresql://.
-    if url.startswith("postgres://"):
-        return url.replace("postgres://", "postgresql://", 1)
-    return url
+    ## Render gives postgres:// URLs, and SQLAlchemy 2.1 defaults postgresql:// to psycopg v3.
+    ## Force postgresql+psycopg2:// so psycopg2-binary is always used cleanly on both 2.0 and 2.1.
+    cleaned = (url or "").strip()
+    if not cleaned:
+        return "sqlite:///./hireflow.db"
+    if cleaned.startswith("postgres://"):
+        return cleaned.replace("postgres://", "postgresql+psycopg2://", 1)
+    if cleaned.startswith("postgresql://"):
+        return cleaned.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return cleaned
+
+
+def _to_int(value: str, default: int) -> int:
+    ## Safely parse integer env vars so blank strings never crash startup.
+    try:
+        return int((value or "").strip())
+    except ValueError:
+        return default
 
 
 def _to_bool(value: str, default: bool = True) -> bool:
@@ -44,7 +58,7 @@ class Settings:
     LLM_API_KEY: str = os.getenv("LLM_API_KEY", "").strip()
     LLM_MODEL: str = os.getenv("LLM_MODEL", "gemini-2.0-flash").strip()
     SMTP_HOST: str = os.getenv("SMTP_HOST", "smtp.gmail.com").strip()
-    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_PORT: int = _to_int(os.getenv("SMTP_PORT", "587"), 587)
     SMTP_USER: str = os.getenv("SMTP_USER", "").strip()
     SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "").strip()
     EMAIL_FROM: str = (
